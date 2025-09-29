@@ -1,0 +1,7 @@
+[package]
+name = "lint_example"
+version = "0.0.0"
+
+[addresses]
+Example = "0x1"
+

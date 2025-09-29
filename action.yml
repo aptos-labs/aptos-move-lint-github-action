@@ -1,0 +1,97 @@
+name: "Aptos Move Lint"
+description: "Run `aptos move lint` via npm-delivered Aptos CLI (npx)"
+author: "Aptos Labs"
+branding:
+  icon: "check-circle"
+  color: "green"
+
+inputs:
+  version:
+    description: "npm version of @aptos-labs/aptos-cli"
+    default: "latest"
+  path-glob:
+    description: "Glob for Move packages (Move.toml paths)"
+    default: "**/Move.toml"
+  named-addresses:
+    description: "e.g. std=0x1,Admin=0xa11ce"
+    default: ""
+  checks:
+    description: "default|strict|experimental"
+    default: "default"
+  args:
+    description: "extra args to pass to linter"
+    default: ""
+  fail-on-warnings:
+    description: "fail build if warnings"
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
+    - name: Lint Move packages
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        # Compile package list
+        patterns_raw=${{ inputs.path-glob }}
+
+        # Prevent pathname expansion while splitting patterns on whitespace
+        set -f
+        set -- $patterns_raw
+        set +f
+
+        # Find Move.toml files matching any provided pattern and dedupe their directories
+        pkg_dirs=$(
+          for p in "$@"; do
+            find . -type f -path "$p" -name 'Move.toml' -print 2>/dev/null || true
+          done |
+          while IFS= read -r f; do dirname "$f"; done |
+          sort -u
+        )
+
+        # Read into an array
+        pkgs=()
+        while IFS= read -r d; do
+          [[ -n "$d" && -d "$d" ]] && pkgs+=("$d")
+        done <<< "$pkg_dirs"
+
+        if [[ ${#pkgs[@]} -eq 0 ]]; then
+          echo "No Move packages found after filtering."
+          exit 0
+        fi
+
+        # Informational: print CLI version actually running
+        npx --yes -p @aptos-labs/aptos-cli@${{ inputs.version }} aptos --version || true
+
+        STATUS=0
+        for D in "${pkgs[@]}"; do
+          echo "::group::Lint $D"
+
+          CMD=(npx --yes -p @aptos-labs/aptos-cli@${{ inputs.version }} aptos move lint --package-dir "$D" --checks "${{ inputs.checks }}")
+          if [[ -n "${{ inputs.named-addresses }}" ]]; then
+            CMD+=(--named-addresses "${{ inputs.named-addresses }}")
+          fi
+
+          set +e
+          OUT=$("${CMD[@]}" ${{ inputs.args }} 2>&1)
+          RC=$?
+          set -e
+
+          echo "$OUT"
+          if [[ $RC -ne 0 ]]; then
+            STATUS=1
+          fi
+          if [[ "${{ inputs.fail-on-warnings }}" == "true" ]]; then
+            if echo "$OUT" | grep -iwq 'warning'; then
+              STATUS=1
+            fi
+          fi
+          echo "::endgroup::"
+        done
+
+        exit $STATUS

@@ -1,0 +1,17 @@
+name: Move Lint (basic)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint Move packages
+        uses: aptos-labs/aptos-move-lint-action@v1
+        with:
+          version: latest
+          path-glob: ./examples/basic-move/Move.toml
+          checks: default
+          fail-on-warnings: "true"

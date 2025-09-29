@@ -1,0 +1,22 @@
+name: Move Lint (strict, matrix)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        checks: [default, strict]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint Move packages (matrix)
+        uses: aptos-labs/aptos-move-lint-action@v1
+        with:
+          version: latest
+          path-glob: ./examples/basic-move/Move.toml
+          checks: ${{ matrix.checks }}
+          fail-on-warnings: "true"
